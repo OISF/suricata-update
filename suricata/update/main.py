@@ -463,7 +463,7 @@ def handle_dataset_files(rule, dep_files):
     if not dataset_load:
         # No dataset load found.
         return
-    dataset_filename = dataset_load[0].split(maxsplit=1)[1].strip()
+    dataset_filename = dataset_load[0].split(None, 1)[1].strip()
 
     # Get the directory name the rule is from.
     prefix = os.path.dirname(rule.group)
@@ -493,10 +493,11 @@ def handle_dataset_files(rule, dep_files):
     dest_dir = os.path.dirname(dest_filename)
     logger.debug("Copying dataset file {} to {}".format(dataset_filename, dest_filename))
     try:
-        os.makedirs(dest_dir, exist_ok=True)
-    except Exception as err:
-        logger.error("Failed to create directory {}: {}".format(dest_dir, err))
-        return
+        os.makedirs(dest_dir)
+    except OSError as err:
+        if err.errno != errno.EEXIST:
+            logger.error("Failed to create directory {}: {}".format(dest_dir, err))
+            return
     with open(dest_filename, "w") as fp:
         fp.write(dataset_contents.decode("utf-8"))
     return new_rule
