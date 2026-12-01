@@ -456,7 +456,7 @@ def manage_classification(suriconf, files):
     except (OSError, IOError) as err:
         logger.error(err)
 
-def handle_dataset_files(rule, dep_files):
+def handle_dataset_files(rule, dep_files, file_tracker=None):
     if not rule.enabled:
         return
     dataset_load = [el for el in (el.strip() for el in rule.dataset.split(",")) if el.startswith("load")]
@@ -498,6 +498,8 @@ def handle_dataset_files(rule, dep_files):
         if err.errno != errno.EEXIST:
             logger.error("Failed to create directory {}: {}".format(dest_dir, err))
             return
+    if file_tracker:
+        file_tracker.add(dest_filename)
     with open(dest_filename, "w") as fp:
         fp.write(dataset_contents.decode("utf-8"))
     return new_rule
@@ -508,7 +510,7 @@ def is_path_in_directory(filename, directory):
         relpath != os.pardir and
         not relpath.startswith(os.pardir + os.sep))
 
-def handle_embedded_file(rule, dep_files, kw):
+def handle_embedded_file(rule, dep_files, kw, file_tracker=None):
     if not rule.enabled:
         return
     embedded_filename = rule.get(kw)
@@ -549,10 +551,12 @@ def handle_embedded_file(rule, dep_files, kw):
             if oserr.errno != errno.EEXIST:
                 logger.error(oserr)
                 sys.exit(1)
+        if file_tracker:
+            file_tracker.add(output_filename)
         with open(output_filename, "w") as fp:
             fp.write(dep_files[source_filename].decode("utf-8"))
 
-def write_merged(filename, rulemap, dep_files):
+def write_merged(filename, rulemap, dep_files, file_tracker=None):
 
     if not args.quiet:
         # List of rule IDs that have been added.
@@ -592,16 +596,18 @@ def write_merged(filename, rulemap, dep_files):
             for kw in file_kw:
                 if kw in rule:
                     if "dataset" == kw:
-                        reformatted = handle_dataset_files(rule, dep_files)
+                        reformatted = handle_dataset_files(
+                            rule, dep_files, file_tracker)
                     else:
-                        handle_embedded_file(rule, dep_files, kw)
+                        handle_embedded_file(
+                            rule, dep_files, kw, file_tracker)
             if reformatted:
                 print(reformatted, file=fileobj)
             else:
                 print(rule.format(), file=fileobj)
     os.rename(tmp_filename, filename)
 
-def write_to_directory(directory, files, rulemap, dep_files):
+def write_to_directory(directory, files, rulemap, dep_files, file_tracker=None):
     # List of rule IDs that have been added.
     added = []
     # List of rule objects that have been removed.
@@ -653,9 +659,11 @@ def write_to_directory(directory, files, rulemap, dep_files):
                     for kw in file_kw:
                         if kw in rule:
                             if "dataset" == kw:
-                                reformatted = handle_dataset_files(rulemap[rule.id], dep_files)
+                                reformatted = handle_dataset_files(
+                                    rulemap[rule.id], dep_files, file_tracker)
                             else:
-                                handle_embedded_file(rulemap[rule.id], dep_files, kw)
+                                handle_embedded_file(
+                                    rulemap[rule.id], dep_files, kw, file_tracker)
                     if reformatted:
                         content.append(reformatted)
                     else:
@@ -804,12 +812,17 @@ class FileTracker:
     with any_modified() which will return True if any of the checksums
     have been modified.
 
+    Adding a file that is already being tracked is a no-op, so the
+    checksum recorded is always from before the first modification.
+
     """
 
     def __init__(self):
         self.hashes = {}
 
     def add(self, filename):
+        if filename in self.hashes:
+            return
         checksum = self.md5(filename)
         if not checksum:
             logger.debug("Recording new file %s" % (filename))
@@ -1377,13 +1390,15 @@ def _main():
         output_filename = os.path.join(
             config.get_output_dir(), DEFAULT_OUTPUT_RULE_FILENAME)
         file_tracker.add(output_filename)
-        write_merged(os.path.join(output_filename), rulemap, dep_files)
+        write_merged(
+            os.path.join(output_filename), rulemap, dep_files, file_tracker)
     else:
         for file in files:
             file_tracker.add(
                 os.path.join(
                     config.get_output_dir(), os.path.basename(file.filename)))
-        write_to_directory(config.get_output_dir(), files, rulemap, dep_files)
+        write_to_directory(
+            config.get_output_dir(), files, rulemap, dep_files, file_tracker)
 
     manage_classification(suriconf, classification_files)
 
