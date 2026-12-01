@@ -117,6 +117,80 @@ class EmbeddedFilesTestCase(unittest.TestCase):
         self.assertFalse(rule.enabled)
         self.assertFalse(os.path.exists(outside_dir))
 
+    def test_embedded_file_change_is_tracked(self):
+        rule = suricata.update.rule.parse(
+            'alert http any any -> any any (msg:"test"; '
+            'lua:scripts/payload.lua; sid:1; rev:1;)',
+            "rules/test.rules")
+
+        # Initial write, the file is new.
+        file_tracker = main.FileTracker()
+        main.handle_embedded_file(
+            rule, {"rules/scripts/payload.lua": b"return true"}, "lua",
+            file_tracker)
+        self.assertTrue(file_tracker.any_modified())
+
+        # Same content, no change.
+        file_tracker = main.FileTracker()
+        main.handle_embedded_file(
+            rule, {"rules/scripts/payload.lua": b"return true"}, "lua",
+            file_tracker)
+        self.assertFalse(file_tracker.any_modified())
+
+        # Updated content.
+        file_tracker = main.FileTracker()
+        main.handle_embedded_file(
+            rule, {"rules/scripts/payload.lua": b"return false"}, "lua",
+            file_tracker)
+        self.assertTrue(file_tracker.any_modified())
+
+    def test_dataset_file_change_is_tracked(self):
+        rule_string = (
+            'alert http any any -> any any (msg:"test"; http.host; '
+            'dataset:isset,hosts,type string,load hosts.lst; sid:1; rev:1;)')
+        rule = suricata.update.rule.parse(rule_string, "rules/test.rules")
+
+        # Initial write, the file is new.
+        file_tracker = main.FileTracker()
+        new_rule = main.handle_dataset_files(
+            rule, {"rules/hosts.lst": b"YS5jb20=\n"}, file_tracker)
+        self.assertTrue(file_tracker.any_modified())
+
+        # Same content, no change.
+        file_tracker = main.FileTracker()
+        self.assertEqual(new_rule, main.handle_dataset_files(
+            rule, {"rules/hosts.lst": b"YS5jb20=\n"}, file_tracker))
+        self.assertFalse(file_tracker.any_modified())
+
+        # Updated content. The rule doesn't change, but the dataset
+        # file does.
+        file_tracker = main.FileTracker()
+        self.assertEqual(new_rule, main.handle_dataset_files(
+            rule, {"rules/hosts.lst": b"Yi5jb20=\n"}, file_tracker))
+        self.assertTrue(file_tracker.any_modified())
+
+    def test_dataset_file_shared_by_rules_change_is_tracked(self):
+        """A dataset file used by more than one rule is written once per
+        rule. The change must still be detected after the second
+        write."""
+        rules = [
+            suricata.update.rule.parse(
+                'alert http any any -> any any (msg:"test"; http.host; '
+                'dataset:isset,hosts,type string,load hosts.lst; '
+                'sid:%d; rev:1;)' % (sid), "rules/test.rules")
+            for sid in (1, 2)]
+
+        file_tracker = main.FileTracker()
+        for rule in rules:
+            main.handle_dataset_files(
+                rule, {"rules/hosts.lst": b"YS5jb20=\n"}, file_tracker)
+
+        file_tracker = main.FileTracker()
+        for rule in rules:
+            main.handle_dataset_files(
+                rule, {"rules/hosts.lst": b"Yi5jb20=\n"}, file_tracker)
+        self.assertTrue(file_tracker.any_modified())
+
 class ThresholdProcessorTestCase(unittest.TestCase):
 
     processor = main.ThresholdProcessor()

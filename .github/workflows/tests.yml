@@ -12,6 +12,22 @@ permissions: read-all
 
 jobs:
 
+  alma-10:
+    name: AlmaLinux 10
+    runs-on: ubuntu-latest
+    container: almalinux:10
+    steps:
+      - run: |
+          dnf -y install \
+            python3 \
+            python3-pytest \
+            python3-pyyaml
+      - uses: actions/checkout@v5
+      - name: Python 3 unit tests
+        run: PYTHONPATH=. pytest-3
+      - name: Python 3 integration tests
+        run: PYTHONPATH=. python3 ./tests/integration_tests.py
+
   alma-9:
     # At the time of adding this test, tox and pytest don't install
     # cleanly using system packages, so just run the integration tests
@@ -78,6 +94,22 @@ jobs:
             python3 \
             python3-pytest \
             python3-pyyaml
+      - uses: actions/checkout@v5
+      - name: Python 3 unit tests
+        run: PYTHONPATH=. pytest-3
+      - name: Python 3 integration tests
+        run: PYTHONPATH=. python3 ./tests/integration_tests.py
+
+  ubuntu-2604:
+    name: Ubuntu 26.04
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - run: apt update
+      - run: |
+          apt -y install \
+            python3-pytest \
+            python3-yaml
       - uses: actions/checkout@v5
       - name: Python 3 unit tests
         run: PYTHONPATH=. pytest-3

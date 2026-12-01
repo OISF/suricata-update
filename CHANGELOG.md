@@ -4,6 +4,8 @@
 
 - Don't skip rules with the rejectsrc, rejectdst and rejectboth actions:
   https://redmine.openinfosecfoundation.org/issues/9370
+- Detect updates to dataset and other files referenced by rules, when no
+  rules have changed: https://redmine.openinfosecfoundation.org/issues/9493
 
 ## 1.3.8 - 2026-06-30
 - Fix arbitrary file write in rule archive path traversal:
